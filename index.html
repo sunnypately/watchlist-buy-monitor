@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watchlist Buy Monitor</title>
+<style>
+:root {
+  --bg: #f9f9f7; --panel: #ffffff; --panel2: #fcfcfb; --line: rgba(11,11,11,.10); --line-strong: rgba(11,11,11,.18);
+  --fg: #0b0b0b; --fg2: #52514e; --muted: #6d6b67; --hover: #f4f4f1;
+  --ok: #006300; --ok-bg: #e0f2de; --ok-soft: #f0f8ef; --warn: #734500; --bad: #8e2626; --bad-bg: #fae7e7;
+  --accent: #184f95; --accent-bg: #e2eefa; --buy: #3f8f3f; --watch: #9a968f;
+  --grid: rgba(11,11,11,.08); --axis: rgba(11,11,11,.28);
+  --radius: 6px;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --serif: ui-serif, Georgia, "Times New Roman", serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 32px 16px 48px; }
+header h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(24px, 3.6vw, 32px); margin: 0 0 8px; letter-spacing: -0.01em; }
+.take { color: var(--muted); max-width: 76ch; margin: 0 0 12px; font-size: 14px; }
+.take b { color: var(--fg); font-weight: 600; }
+.status { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 12px; color: var(--muted); }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); margin-right: 6px; vertical-align: middle; }
+.dot.live { background: var(--ok); }
+.dot.stale { background: #b07a1f; }
+.btn { font: inherit; font-size: 12px; background: var(--panel); color: var(--fg); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 5px 12px; cursor: pointer; }
+.btn:hover { background: var(--hover); }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 16px; border-bottom: 1px solid var(--line); }
+.tabs button { font: inherit; font-size: 14px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 8px 14px; cursor: pointer; }
+.tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--fg); font-weight: 500; }
+.tabs button:focus-visible, th button:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.page[hidden] { display: none; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr)); gap: 12px; margin-bottom: 12px; }
+.tile, .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; min-width: 0; }
+.lbl { font-size: 12px; color: var(--muted); }
+.num { font-family: var(--serif); font-size: 26px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 12px; margin-bottom: 12px; }
+.card h2 { font-size: 15px; font-weight: 500; margin: 0 0 4px; }
+.note { font-size: 12px; color: var(--muted); margin: 0 0 14px; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; }
+.chart text { font-family: var(--sans); }
+.tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: 0 4px 16px rgba(0,0,0,.08); padding: 6px 9px; font-size: 12px; z-index: 5; max-width: 240px; display: none; }
+.tip .h { color: var(--fg2); margin-bottom: 2px; }
+.tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
+.tools input[type="search"] { font: inherit; background: var(--panel); color: var(--fg); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 6px 10px; min-width: min(100%, 240px); }
+.tools select { font: inherit; font-size: 12px; background: var(--panel); color: var(--fg); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 5px 8px; }
+.chip { display: inline-block; font-size: 10px; font-weight: 600; border-radius: 999px; padding: 1px 6px; margin-left: 6px; vertical-align: 1px; }
+.chip.idea { color: var(--accent); background: var(--accent-bg); }
+.chip.brk { color: var(--warn); background: #f6ecd9; }
+.tools label { font-size: 12px; color: var(--fg2); display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.tools span { font-size: 12px; color: var(--muted); }
+.tablebox { overflow: auto; max-height: 760px; border: 1px solid var(--line); border-radius: var(--radius); }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+th { position: sticky; top: 0; background: var(--panel2); z-index: 1; text-align: right; font-weight: 500; color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th button { font: inherit; color: inherit; background: none; border: 0; padding: 9px 10px; cursor: pointer; width: 100%; text-align: inherit; }
+th.l, td.l { text-align: left; }
+th[aria-sort] button { color: var(--fg); }
+td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr.row { cursor: pointer; }
+tbody tr.row:hover td { background: var(--hover); }
+td.sym { color: var(--fg); font-weight: 600; }
+td.sym .tag { font-weight: 400; color: var(--warn); font-size: 11px; margin-left: 6px; }
+.pos { color: var(--ok); } .neg { color: var(--bad); } .dim { color: var(--muted); }
+.sig { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 500; }
+.sig.strong { color: var(--ok); background: var(--ok-bg); }
+.sig.buy { color: var(--ok); background: var(--ok-soft); }
+.sig.watch { color: var(--fg2); background: #f0efec; }
+.sig.wait { color: var(--bad); background: var(--bad-bg); }
+.new { display: inline-block; font-size: 10px; font-weight: 600; color: var(--accent); background: var(--accent-bg); border-radius: 999px; padding: 1px 6px; margin-left: 6px; vertical-align: 1px; }
+.meter { display: inline-block; width: 44px; height: 6px; background: #ecebe7; border-radius: 3px; vertical-align: middle; margin-right: 6px; overflow: hidden; }
+.meter i { display: block; height: 100%; border-radius: 3px; }
+tr.detail td { background: var(--panel2); white-space: normal; text-align: left; padding: 16px; }
+.dgrid { position: sticky; left: 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 18px; }
+.dgrid h4 { margin: 0 0 6px; font-size: 12px; color: var(--muted); font-weight: 500; }
+.dgrid p { margin: 0 0 6px; }
+.kv { display: grid; grid-template-columns: auto auto; gap: 2px 14px; justify-content: start; }
+.kv span:nth-child(odd) { color: var(--muted); }
+.bars { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; font-size: 12px; }
+.bars .t { height: 6px; background: #ecebe7; border-radius: 3px; overflow: hidden; }
+.bars .t i { display: block; height: 100%; background: var(--accent); }
+.spark { grid-column: 1 / -1; }
+.prose { max-width: 80ch; }
+.prose h3 { font-size: 13px; color: var(--fg); margin: 18px 0 6px; font-weight: 600; }
+.prose p { margin: 0 0 10px; color: var(--fg2); }
+.prose b { color: var(--fg); }
+footer { margin-top: 32px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.err { color: var(--bad); }
+@media (max-width: 640px) { .hide-sm { display: none; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Watchlist buy monitor</h1>
+    <p class="take" id="take">Loading…</p>
+    <div class="status">
+      <span><span class="dot" id="qdot"></span><span id="qstat">Connecting to live quotes…</span></span>
+      <span id="fstat"></span>
+      <button class="btn" id="refresh">Refresh prices</button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-page="all" aria-selected="true">All</button>
+    <button role="tab" data-page="tech" aria-selected="false">Tech, semis &amp; cyber</button>
+    <button role="tab" data-page="fin" aria-selected="false">Financials &amp; industrials</button>
+    <button role="tab" data-page="health" aria-selected="false">Healthcare</button>
+    <button role="tab" data-page="energy" aria-selected="false">Energy</button>
+    <button role="tab" data-page="lev" aria-selected="false">3x leveraged</button>
+    <button role="tab" data-page="ideas" aria-selected="false">Ideas &amp; Berkshire</button>
+    <button role="tab" data-page="method" aria-selected="false">Method</button>
+  </nav>
+
+  <section class="page" id="page-list"></section>
+
+  <section class="page" id="page-method" hidden>
+    <div class="grid" style="grid-template-columns: 1fr">
+      <div class="card prose">
+        <h2>When a stock counts as a buy</h2>
+        <h3>The buy score</h3>
+        <p>Every name gets a score from 0 to 100, built from four parts. Each part is worth 0 at "no reason to buy" and 100 at "as good as it gets", and the score is their weighted average. A name is a <b>Buy</b> at 60 or above and a <b>Strong buy</b> at 75 or above. <b>Watch</b> is 40–60; <b>Wait</b> is below 40.</p>
+        <p><b>Value (35%).</b> Upside from the live price to fair value. 0% upside or less scores 0; 60% or more scores 100.</p>
+        <p><b>Pullback (25%).</b> Distance below the 52-week closing high. 0% scores 0; 40% or more scores 100. The 3x ETFs need a 60% pullback for full marks, because they move three times as far.</p>
+        <p><b>Oversold (25%).</b> 14-day RSI, recalculated with the live price. RSI 65 scores 0; RSI 25 or lower scores 100.</p>
+        <p><b>Trend discount (15%).</b> Price against the 200-day average. 10% above it scores 0; 25% below it scores 100. This rewards buying quality names while they are out of favour rather than at the top of a run.</p>
+        <p>When a part can't be measured (no analyst targets for the ETFs, no 200-day history for recent IPOs), the other weights renormalize and confidence drops.</p>
+        <h3>Fair value</h3>
+        <p><b>Street target (60%).</b> The mean analyst price target. <b>Earnings (40%).</b> Forward EPS times a fair P/E of 18 + 40 × growth, bounded 15–45x, where growth is the average of revenue and EPS growth (each capped between −10% and 60%). The earnings lens is skipped when the forward P/E is missing or above 80x, which leaves very high-multiple names (PLTR, CRWD, PANW, ANT) on the street target alone. It is also skipped for memory and copper names (MU, SNDK, FCX), whose earnings peak with the cycle, and it never exceeds the highest analyst target. The 3x ETFs and DRAM have no fair value and are scored on pullback, RSI and trend only.</p>
+        <h3>Buy below</h3>
+        <p>The price at which the score would reach 60, holding fundamentals fixed and recomputing RSI and the trend at that price. If a name is already a Buy, the column shows how far it could rise and still be one.</p>
+        <h3>Added names</h3>
+        <p>Beyond your own list, the page tracks two more groups, scored the same way. <b>Ideas</b> (IDEA) are peers of names you already follow: ORCL and NFLX in tech; GE Aerospace, Rocket Lab and Lockheed Martin in aerospace and defense; Quanta Services for grid build-out; Marvell, ASML, Lam Research and KLA in chips and chip equipment; Arista and Coherent in AI networking; Western Digital and Seagate in storage; Boston Scientific and Vertex in healthcare; Zscaler and Fortinet in cybersecurity; NRG and Talen in power. <b>Berkshire buys</b> (BRK) are stocks Berkshire Hathaway bought or added to in its two latest 13F filings: Bending Spoons (new in Q3 2026), Lennar, Delta, Macy’s, the New York Times, D.R. Horton and Alphabet. 13F filings come out about 45 days after each quarter, so these are not live trades. Berkshire also sold its whole Visa and Mastercard stakes in Q2 2026.</p>
+        <h3>New signals</h3>
+        <p>The page remembers each name's signal in this browser. A <span class="new">NEW</span> tag marks a name that has moved into Buy or Strong buy since your last visit.</p>
+        <h3>Limits</h3>
+        <p>Analyst targets lag the price, and a falling stock can stay oversold for a long time. Debt, guidance and news are not in the score. Leveraged ETFs lose value in choppy markets even when the index goes nowhere. Treat a Buy as a prompt to do the research, not a recommendation, and not investment advice.</p>
+        <h3>Refresh</h3>
+        <p>Prices are live from Finnhub on page load and every 5 minutes while the page is open. Finnhub’s free tier allows 60 requests a minute, so with 69 names the last few prices arrive about a minute after the rest. Price history and fundamentals come from the data file, rebuilt by <code>tools/build_data.py</code>; analyst targets are in <code>tools/targets.json</code>. The menu above the table switches between all names, only your watchlist, the added ideas, and Berkshire buys.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer id="foot">Research tooling, not investment advice.</footer>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+(() => {
+  'use strict';
+  const FINNHUB_KEY = 'd7g12c1r01qqb8rhuptgd7g12c1r01qqb8rhupu0';
+  const PAGES = {
+    all: { title: 'All', sectors: null },
+    tech: { title: 'Tech, semis & cyber', sectors: ['Technology', 'Semiconductor', 'Semi manufacturing', 'Memory', 'Telecom', 'Cyber'] },
+    fin: { title: 'Financials & industrials', sectors: ['Financials', 'Industrial/Consumer', 'Materials', 'Aerospace', 'Defense'] },
+    health: { title: 'Healthcare', sectors: ['Healthcare/Bio/Pharma'] },
+    energy: { title: 'Energy', sectors: ['Energy'] },
+    lev: { title: '3x leveraged', sectors: ['3X leveraged'] },
+    ideas: { title: 'Ideas & Berkshire', test: (r) => r.source !== 'watchlist' || !!r.berkshire },
+  };
+  const CYCLICAL = ['Memory', 'Materials'];
+  const BUY = 60, STRONG = 75;
+  const SIGCOL = { strong: 'var(--ok)', buy: 'var(--buy)', watch: 'var(--watch)', wait: 'var(--bad)' };
+
+  let rows = [], asof = '', live = {}, current = 'all', prevSig = {}, rendered = [];
+  const st = { sort: 'score', dir: -1, q: '', open: null, onlyBuys: false, src: 'all' };
+
+  /* ---------- formatting ---------- */
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const F = {
+    pct: (v, d = 0) => { if (v == null || !isFinite(v)) return '—'; const t = Math.abs(v * 100).toFixed(d); return (+t === 0 ? '' : v > 0 ? '+' : '−') + t + '%'; },
+    pctU: (v, d = 0) => (v == null || !isFinite(v)) ? '—' : (v < 0 ? '−' : '') + Math.abs(v * 100).toFixed(d) + '%',
+    usd: (v) => { if (v == null || !isFinite(v)) return '—'; return '$' + (v >= 1000 ? v.toLocaleString('en-US', { maximumFractionDigits: 0 }) : v.toFixed(v < 100 ? 2 : v < 1000 ? 2 : 0)); },
+    b: (v) => (v == null || !isFinite(v)) ? '—' : (v >= 1000 ? '$' + (v / 1000).toFixed(2) + 'T' : v >= 1 ? '$' + v.toFixed(0) + 'B' : '$' + Math.round(v * 1000) + 'M'),
+    x: (v) => (v == null || !isFinite(v) || v <= 0) ? '—' : v.toFixed(1) + 'x',
+    n: (v, d = 0) => (v == null || !isFinite(v)) ? '—' : v.toFixed(d),
+  };
+  const median = (a) => { const s = a.filter((v) => v != null && isFinite(v)).sort((x, y) => x - y); if (!s.length) return null; const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lin = (v, zero, full) => clamp((v - zero) / (full - zero), 0, 1) * 100;
+  const signal = (s) => s >= STRONG ? ['strong', 'Strong buy'] : s >= BUY ? ['buy', 'Buy'] : s >= 40 ? ['watch', 'Watch'] : ['wait', 'Wait'];
+  const isBuy = (s) => s >= BUY;
+
+  /* ---------- indicators ---------- */
+  function rsi(c, n = 14) {
+    if (c.length < n + 1) return null;
+    let g = 0, l = 0;
+    for (let i = 1; i <= n; i++) { const d = c[i] - c[i - 1]; if (d > 0) g += d; else l -= d; }
+    g /= n; l /= n;
+    for (let i = n + 1; i < c.length; i++) { const d = c[i] - c[i - 1]; g = (g * (n - 1) + Math.max(d, 0)) / n; l = (l * (n - 1) + Math.max(-d, 0)) / n; }
+    return l === 0 ? 100 : 100 - 100 / (1 + g / l);
+  }
+  const sma = (c, n) => c.length < n ? null : c.slice(-n).reduce((a, b) => a + b, 0) / n;
+
+  /* ---------- fair value (fixed per name, price-independent) ---------- */
+  function fairValue(f) {
+    if (f.etf) return { fair: null, earn: null, street: null };
+    const base = f.closes[f.closes.length - 1];
+    let earn = null;
+    // Cyclicals (memory, copper) look cheapest at peak earnings, so they skip the earnings lens.
+    if (f.fwd_pe > 0 && f.fwd_pe <= 80 && !CYCLICAL.includes(f.sector)) {
+      const g1 = clamp(f.rev_growth ?? 0, -0.1, 0.6), g2 = f.eps_growth == null ? g1 : clamp(f.eps_growth, -0.1, 0.6);
+      const pe = clamp(18 + 40 * (g1 + g2) / 2, 15, 45);
+      earn = base / f.fwd_pe * pe;
+      if (f.target_hi) earn = Math.min(earn, f.target_hi);
+    }
+    const street = f.target || null;
+    const parts = [[street, 0.6], [earn, 0.4]].filter(([v]) => v > 0);
+    const w = parts.reduce((a, [, x]) => a + x, 0);
+    return { fair: w ? parts.reduce((a, [v, x]) => a + v * x, 0) / w : null, earn, street, fairPE: earn ? earn / (base / f.fwd_pe) : null };
+  }
+
+  /* ---------- score at a given price ---------- */
+  function scoreAt(f, fv, price, hist) {
+    const c = hist.concat([price]);
+    const hi = Math.max(f.high_52w, price);
+    const parts = {
+      value: fv.fair ? lin(fv.fair / price - 1, 0, 0.6) : null,
+      pullback: lin(1 - price / hi, 0, f.etf && f.symbol !== 'DRAM' ? 0.6 : 0.4),
+      oversold: (() => { const r = rsi(c); return r == null ? null : lin(r, 65, 25); })(),
+      trend: (() => { const s = sma(c, 200); return s == null ? null : lin(price / s - 1, 0.10, -0.25); })(),
+    };
+    const W = { value: 0.35, pullback: 0.25, oversold: 0.25, trend: 0.15 };
+    let num = 0, den = 0;
+    for (const k in W) if (parts[k] != null) { num += parts[k] * W[k]; den += W[k]; }
+    return { score: den ? num / den : null, parts };
+  }
+
+  // Score falls as price rises, so bisection finds the price where it crosses the Buy line.
+  function buyBelow(f, fv, hist, price) {
+    let lo = price * 0.2, hi = price * 3;
+    if (scoreAt(f, fv, lo, hist).score < BUY) return null;
+    if (scoreAt(f, fv, hi, hist).score >= BUY) return hi;
+    for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (scoreAt(f, fv, m, hist).score >= BUY) lo = m; else hi = m; }
+    return lo;
+  }
+
+  /* ---------- derived rows ---------- */
+  function derive() {
+    return rows.map((f) => {
+      const q = live[f.symbol];
+      const isLive = !!(q && q.c > 0);
+      const qDate = isLive ? new Date(q.t * 1000).toISOString().slice(0, 10) : null;
+      // Today's live price replaces the last bar when it is the same session, otherwise it becomes a new bar.
+      const hist = isLive && qDate <= f.last_date ? f.closes.slice(0, -1) : f.closes.slice();
+      const price = isLive ? q.c : f.closes[f.closes.length - 1];
+      const prev = isLive && q.pc > 0 ? q.pc : f.closes[f.closes.length - 2];
+      const fv = f._fv || (f._fv = fairValue(f));
+      const { score, parts } = scoreAt(f, fv, price, hist);
+      const c = hist.concat([price]);
+      const s200 = sma(c, 200), s50 = sma(c, 50);
+      const known = Object.values(parts).filter((v) => v != null).length;
+      const conf = f.etf ? 'Low' : known === 4 && fv.earn && fv.street ? 'High' : known >= 3 ? 'Medium' : 'Low';
+      const bb = buyBelow(f, fv, hist, price);
+      return { ...f, price, isLive, chg: prev ? price / prev - 1 : null, fv, fair: fv.fair, upside: fv.fair ? fv.fair / price - 1 : null,
+        drawdown: price / Math.max(f.high_52w, price) - 1, rsi: rsi(c), s50, s200, vs200: s200 ? price / s200 - 1 : null,
+        score, parts, conf, buyBelow: bb, toBuy: bb ? bb / price - 1 : null, series: c,
+        isNew: isBuy(score) && prevSig[f.symbol] != null && !isBuy(prevSig[f.symbol]) };
+    });
+  }
+  const SRC = { all: () => true, mine: (r) => r.source === 'watchlist', idea: (r) => r.source === 'idea', berkshire: (r) => !!r.berkshire };
+  const inPage = (r, p) => (PAGES[p].test ? PAGES[p].test(r) : !PAGES[p].sectors || PAGES[p].sectors.includes(r.sector)) && SRC[st.src](r);
+
+  /* ---------- header ---------- */
+  function renderTake(all) {
+    const buys = all.filter((r) => isBuy(r.score)).sort((a, b) => b.score - a.score);
+    const strong = buys.filter((r) => r.score >= STRONG);
+    const near = all.filter((r) => !isBuy(r.score) && r.toBuy != null && r.toBuy > -0.05).sort((a, b) => b.toBuy - a.toBuy);
+    const list = (a) => a.slice(0, 6).map((r) => esc(r.symbol)).join(', ') + (a.length > 6 ? ` and ${a.length - 6} more` : '');
+    document.getElementById('take').innerHTML =
+      `<b>${buys.length}</b> of ${all.length} names are in the buy zone right now` +
+      (strong.length ? `, <b>${strong.length}</b> of them strong buys (${list(strong)})` : '') + '. ' +
+      (buys.length > strong.length ? `Other buys: ${list(buys.filter((r) => r.score < STRONG))}. ` : '') +
+      (near.length ? `Within 5% of a buy: ${list(near)}. ` : '') +
+      (() => { const a = buys.filter((r) => r.source !== 'watchlist'); return a.length ? `Added names in the buy zone: ${list(a)}.` : ''; })();
+  }
+
+  /* ---------- list page ---------- */
+  function renderList() {
+    const all = derive();
+    rendered = all;
+    renderTake(all);
+    const data = all.filter((r) => inPage(r, current));
+    const el = document.getElementById('page-list');
+    const buys = data.filter((r) => isBuy(r.score)).length, strong = data.filter((r) => r.score >= STRONG).length;
+    const sub = current === 'all' ? '' : ' — ' + esc(PAGES[current].title.toLowerCase());
+    el.innerHTML = `
+      <div class="tiles">
+        <div class="tile"><div class="lbl">In the buy zone</div><div class="num">${buys} <span style="font-size:15px;color:var(--muted)">of ${data.length}</span></div><div class="sub">Buy score ${BUY} or higher</div></div>
+        <div class="tile"><div class="lbl">Strong buys</div><div class="num">${strong}</div><div class="sub">Buy score ${STRONG} or higher</div></div>
+        <div class="tile"><div class="lbl">Median buy score</div><div class="num">${F.n(median(data.map((r) => r.score)))}</div><div class="sub">Out of 100</div></div>
+        <div class="tile"><div class="lbl">Median off high</div><div class="num">${F.pctU(median(data.map((r) => r.drawdown)))}</div><div class="sub">From the 52-week closing high</div></div>
+        <div class="tile"><div class="lbl">Median RSI</div><div class="num">${F.n(median(data.map((r) => r.rsi)))}</div><div class="sub">14-day; under 30 is oversold</div></div>
+      </div>
+      <div class="grid">
+        <div class="card"><h2>Buy score${sub}</h2><p class="note">Each name’s score out of 100 at the live price. Lines mark the Buy (${BUY}) and Strong buy (${STRONG}) thresholds.</p><div class="chart" id="ladder"></div></div>
+        <div class="card"><h2>Pullback vs. upside</h2><p class="note">Distance below the 52-week high against upside to fair value. Bigger dots = higher buy score. The ETFs have no fair value and are left off.</p><div class="chart" id="scatter"></div></div>
+      </div>
+      <div class="card">
+        <h2>Watchlist</h2>
+        <p class="note">Click a row for its chart, score breakdown and fundamentals. Click a column to sort.</p>
+        <div class="tools"><input type="search" id="q" placeholder="Search ticker, name, sector" value="${esc(st.q)}">
+          <select id="src" aria-label="Which names to show">${[['all', 'All names'], ['mine', 'My watchlist'], ['idea', 'Added ideas'], ['berkshire', 'Berkshire buys']].map(([v, t]) => `<option value="${v}" ${st.src === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+          <label><input type="checkbox" id="onlybuys" ${st.onlyBuys ? 'checked' : ''}> Buys only</label><span id="count"></span></div>
+        <div class="tablebox"><table><thead><tr id="thead"></tr></thead><tbody id="tbody"></tbody></table></div>
+      </div>`;
+    const q = document.getElementById('q');
+    q.addEventListener('input', () => { st.q = q.value.toLowerCase(); renderTable(data); });
+    document.getElementById('src').addEventListener('change', (e) => { st.src = e.target.value; st.open = null; renderList(); });
+    document.getElementById('onlybuys').addEventListener('change', (e) => { st.onlyBuys = e.target.checked; renderTable(data); });
+    drawLadder(document.getElementById('ladder'), data);
+    drawScatter(document.getElementById('scatter'), data);
+    renderTable(data);
+  }
+
+  const COLS = [
+    ['symbol', 'Ticker', 'l'], ['name', 'Company', 'l hide-sm'], ['sector', 'Sector', 'l hide-sm'],
+    ['price', 'Price', ''], ['chg', 'Today', 'hide-sm'], ['drawdown', 'Off high', ''], ['rsi', 'RSI', ''], ['vs200', 'vs 200d', 'hide-sm'],
+    ['fair', 'Fair value', 'hide-sm'], ['upside', 'Upside', ''], ['buyBelow', 'Buy below', ''], ['score', 'Score', ''], ['signal', 'Signal', 'l'],
+  ];
+  function cell(r, k) {
+    switch (k) {
+      case 'symbol': return esc(r.symbol) + (r.source === 'idea' ? '<span class="chip idea" title="Added idea, not on your list">IDEA</span>' : '')
+        + (r.berkshire ? `<span class="chip brk" title="${esc(r.berkshire)}">BRK</span>` : '') + (r.tag ? `<span class="tag">${esc(r.tag)}</span>` : '');
+      case 'price': return F.usd(r.price) + (r.isLive ? '' : '*');
+      case 'chg': return `<span class="${r.chg > 0 ? 'pos' : r.chg < 0 ? 'neg' : ''}">${F.pct(r.chg, 1)}</span>`;
+      case 'drawdown': return F.pctU(r.drawdown);
+      case 'rsi': return `<span class="${r.rsi != null && r.rsi < 30 ? 'pos' : r.rsi > 70 ? 'neg' : ''}">${F.n(r.rsi)}</span>`;
+      case 'vs200': return F.pct(r.vs200);
+      case 'fair': return F.usd(r.fair);
+      case 'upside': return r.upside == null ? '<span class="dim">—</span>' : `<span class="${r.upside > 0 ? 'pos' : 'neg'}">${F.pct(r.upside)}</span>`;
+      case 'buyBelow': return r.buyBelow == null ? '<span class="dim">—</span>' : `${F.usd(r.buyBelow)} <span class="dim">(${F.pct(r.toBuy)})</span>`;
+      case 'score': { const [c] = signal(r.score); return `<span class="meter"><i style="width:${clamp(r.score, 0, 100)}%;background:${SIGCOL[c]}"></i></span>${F.n(Math.floor(r.score))}`; }
+      case 'signal': { const [c, t] = signal(r.score); return `<span class="sig ${c}">${t}</span>` + (r.isNew ? '<span class="new">NEW</span>' : ''); }
+      default: return esc(r[k]);
+    }
+  }
+  function renderTable(data) {
+    const th = document.getElementById('thead');
+    th.innerHTML = COLS.map(([k, t, c]) => { const key = k === 'signal' ? 'score' : k; return `<th class="${c}" ${st.sort === key && k !== 'signal' ? `aria-sort="${st.dir > 0 ? 'ascending' : 'descending'}"` : ''}><button data-k="${k}">${t}${st.sort === key && k !== 'signal' ? (st.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`; }).join('');
+    th.querySelectorAll('button').forEach((b) => b.onclick = () => {
+      const k = b.dataset.k; const key = k === 'signal' ? 'score' : k;
+      if (st.sort === key) st.dir *= -1; else { st.sort = key; st.dir = ['symbol', 'name', 'sector', 'drawdown', 'rsi', 'vs200', 'toBuy'].includes(key) ? 1 : -1; }
+      renderTable(data);
+    });
+    const sortKey = st.sort === 'buyBelow' ? 'toBuy' : st.sort;
+    const list = data.filter((r) => (!st.q || (r.symbol + ' ' + r.name + ' ' + r.sector + ' ' + r.tag + (r.source === 'idea' ? ' idea' : '') + (r.berkshire ? ' berkshire' : '')).toLowerCase().includes(st.q)) && (!st.onlyBuys || isBuy(r.score)))
+      .sort((a, b) => { const x = a[sortKey], y = b[sortKey]; if (x == null) return 1; if (y == null) return -1; return (typeof x === 'string' ? x.localeCompare(y) : x - y) * st.dir; });
+    document.getElementById('count').textContent = `${list.length} of ${data.length} names`;
+    const tb = document.getElementById('tbody');
+    tb.innerHTML = list.map((r) => `<tr class="row" data-s="${esc(r.symbol)}">${COLS.map(([k, , c]) => `<td class="${c}${k === 'symbol' ? ' sym' : ''}">${cell(r, k)}</td>`).join('')}</tr>` +
+      (st.open === r.symbol ? `<tr class="detail"><td colspan="${COLS.length}">${detail(r)}</td></tr>` : '')).join('');
+    tb.querySelectorAll('tr.row').forEach((tr) => tr.onclick = () => { st.open = st.open === tr.dataset.s ? null : tr.dataset.s; renderTable(data); });
+    const box = tb.closest('.tablebox'), dg = tb.querySelector('.dgrid');
+    if (dg) dg.style.width = (box.clientWidth - 34) + 'px';
+    const sp = tb.querySelector('.spark');
+    if (sp) drawSpark(sp, list.find((r) => r.symbol === st.open));
+  }
+  function detail(r) {
+    const P = [['Value', r.parts.value, '35%'], ['Pullback', r.parts.pullback, '25%'], ['Oversold (RSI)', r.parts.oversold, '25%'], ['Trend discount', r.parts.trend, '15%']];
+    const an = r.buy != null ? `${r.buy} buy · ${r.hold} hold · ${r.sell} sell` : 'No analyst coverage';
+    return `<div class="dgrid">
+      <div class="spark chart"></div>
+      <div><h4>${esc(r.name)} · ${esc(r.sector)}${r.tag ? ' · ' + esc(r.tag) : ''}</h4>
+        <p>Buy score <b>${F.n(Math.floor(r.score))}</b> (${signal(r.score)[1]}). ${r.buyBelow == null ? '' : isBuy(r.score)
+          ? `Stays a buy up to about <b>${F.usd(r.buyBelow)}</b>.` : `Becomes a buy at about <b>${F.usd(r.buyBelow)}</b>, ${F.pctU(-r.toBuy)} below the live price.`}</p>
+        <div class="bars">${P.map(([k, v, w]) => `<span>${k} <span class="dim">${w}</span></span><span class="t"><i style="width:${v == null ? 0 : v}%"></i></span><span>${v == null ? 'n/a' : F.n(v)}</span>`).join('')}</div>
+        ${r.berkshire ? `<p style="margin-top:8px"><span class="chip brk" style="margin-left:0">BRK</span> Berkshire buy · ${esc(r.berkshire)}</p>` : ''}
+        ${r.berkshire_sold ? `<p style="margin-top:8px" class="dim">${esc(r.berkshire_sold)}</p>` : ''}
+        ${r.source === 'idea' ? `<p style="margin-top:8px"><span class="chip idea" style="margin-left:0">IDEA</span> Not on your list; added as a peer of names you follow.</p>` : ''}
+        ${r.bars < 200 ? `<p class="dim" style="margin-top:8px">Only ${r.bars} trading days of history${r.bars < 15 ? ', so RSI is not available yet' : ''}; the 200-day trend is left out.</p>` : ''}</div>
+      <div><h4>Valuation</h4><div class="kv">
+        <span>Street target</span><span>${F.usd(r.fv.street)}${r.fv.street ? ' (' + F.pct(r.fv.street / r.price - 1) + ')' : ''}</span>
+        <span>Target range</span><span>${r.target_lo ? F.usd(r.target_lo) + ' – ' + F.usd(r.target_hi) : '—'}</span>
+        <span>Earnings value</span><span>${F.usd(r.fv.earn)}${r.fv.earn ? ` (${F.x(r.fv.fairPE)} fair P/E)` : ''}</span>
+        <span>Blended fair value</span><span style="font-weight:600">${F.usd(r.fair)}</span>
+        <span>Confidence</span><span>${esc(r.conf)}</span><span>Analysts</span><span>${an}</span></div></div>
+      <div><h4>Fundamentals &amp; technicals</h4><div class="kv">
+        <span>Forward P/E</span><span>${F.x(r.fwd_pe)}</span><span>Trailing P/E</span><span>${F.x(r.pe_ttm)}</span>
+        <span>Revenue growth</span><span>${F.pct(r.rev_growth)}</span><span>EPS growth (TTM)</span><span>${F.pct(r.eps_growth)}</span>
+        <span>Net margin</span><span>${F.pctU(r.net_margin)}</span><span>Market cap</span><span>${F.b(r.mcap_b)}</span>
+        <span>52-week range</span><span>${F.usd(r.low_52w)} – ${F.usd(r.high_52w)}</span>
+        <span>50 / 200-day avg</span><span>${F.usd(r.s50)} / ${F.usd(r.s200)}</span></div></div>
+    </div>`;
+  }
+
+  /* ---------- charts (plain SVG) ---------- */
+  const tip = document.getElementById('tip');
+  function showTip(ev, title, lines) {
+    tip.innerHTML = `<div class="h">${esc(title)}</div>` + lines.map(([k, v]) => `<div>${esc(k)}: <b>${esc(v)}</b></div>`).join('');
+    tip.style.display = 'block';
+    const pad = 12, w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = ev.clientX + pad, y = ev.clientY + pad;
+    if (x + w > window.innerWidth - 8) x = ev.clientX - w - pad;
+    if (y + h > window.innerHeight - 8) y = ev.clientY - h - pad;
+    tip.style.left = (x + window.scrollX) + 'px'; tip.style.top = (y + window.scrollY) + 'px';
+  }
+  const hideTip = () => { tip.style.display = 'none'; };
+  const NS = 'http://www.w3.org/2000/svg';
+  const mk = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+
+  function drawLadder(host, data) {
+    const d = data.filter((r) => r.score != null).sort((a, b) => b.score - a.score);
+    const W = Math.max(320, host.clientWidth || 600), rowH = 20, mt = 22, mb = 8, ml = 52, mr = 34;
+    const H = mt + d.length * rowH + mb;
+    const x = (v) => ml + clamp(v, 0, 100) / 100 * (W - ml - mr);
+    const svg = mk('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%' });
+    for (const t of [0, 25, 50, 60, 75, 100]) {
+      const key = t === BUY || t === STRONG;
+      if (t === 50) continue;
+      mk('line', { x1: x(t), x2: x(t), y1: mt - 6, y2: H - mb, stroke: key ? 'rgba(11,11,11,.36)' : 'rgba(11,11,11,.08)', 'stroke-dasharray': key ? '' : '2 3' }, svg);
+      mk('text', { x: x(t), y: 12, 'text-anchor': 'middle', 'font-size': 10, fill: key ? '#0b0b0b' : '#6d6b67' }, svg).textContent = t === BUY ? 'Buy 60' : t === STRONG ? 'Strong 75' : t;
+    }
+    d.forEach((r, i) => {
+      const cy = mt + i * rowH + rowH / 2, g = mk('g', {}, svg), [c] = signal(r.score);
+      mk('text', { x: ml - 8, y: cy, dy: '0.35em', 'text-anchor': 'end', 'font-size': 11, fill: '#0b0b0b' }, g).textContent = r.symbol;
+      mk('line', { x1: x(0), x2: x(r.score), y1: cy, y2: cy, stroke: SIGCOL[c], 'stroke-width': 8, 'stroke-opacity': 0.6 }, g);
+      mk('circle', { cx: x(r.score), cy, r: 4, fill: SIGCOL[c] }, g);
+      mk('text', { x: x(r.score) + 7, y: cy, dy: '0.35em', 'font-size': 10, fill: '#6d6b67' }, g).textContent = F.n(Math.floor(r.score));
+      const hit = mk('rect', { x: 0, y: cy - rowH / 2, width: W, height: rowH, fill: 'transparent' }, g);
+      hit.addEventListener('mousemove', (ev) => showTip(ev, `${r.symbol} · ${r.name}`, [['Signal', signal(r.score)[1]], ['Price', F.usd(r.price)], ['Buy below', F.usd(r.buyBelow)], ['RSI', F.n(r.rsi)], ['Off high', F.pctU(r.drawdown)]]));
+      hit.addEventListener('mouseleave', hideTip);
+    });
+    host.replaceChildren(svg);
+  }
+
+  function drawScatter(host, data) {
+    const d = data.filter((r) => r.upside != null);
+    const W = Math.max(320, host.clientWidth || 600), H = Math.round(Math.min(420, W * 0.72)), m = { l: 46, r: 40, t: 18, b: 34 };
+    if (!d.length) { host.innerHTML = '<p class="note">No names with a fair value in this group.</p>'; return; }
+    const xmax = Math.max(0.3, ...d.map((r) => -r.drawdown)) * 1.05;
+    const ylo = Math.min(-0.2, ...d.map((r) => r.upside)), yhi = Math.max(0.5, ...d.map((r) => Math.min(r.upside, 2)));
+    const x = (v) => m.l + clamp(v, 0, xmax) / xmax * (W - m.l - m.r);
+    const y = (v) => m.t + (yhi - clamp(v, ylo, yhi)) / (yhi - ylo) * (H - m.t - m.b);
+    const rad = (s) => 3 + Math.max(s, 0) / 100 * 9;
+    const svg = mk('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%' });
+    for (const t of [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]) { if (t > xmax) continue;
+      mk('line', { x1: x(t), x2: x(t), y1: m.t, y2: H - m.b, stroke: 'rgba(11,11,11,.08)', 'stroke-dasharray': '2 3' }, svg);
+      mk('text', { x: x(t), y: H - m.b + 14, 'text-anchor': 'middle', 'font-size': 10, fill: '#6d6b67' }, svg).textContent = t === 0 ? '0%' : F.pctU(-t); }
+    for (const t of [-0.25, 0, 0.25, 0.5, 1, 1.5, 2]) { if (t < ylo || t > yhi) continue;
+      mk('line', { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), stroke: t === 0 ? 'rgba(11,11,11,.32)' : 'rgba(11,11,11,.08)', 'stroke-dasharray': t === 0 ? '' : '2 3' }, svg);
+      mk('text', { x: m.l - 6, y: y(t), dy: '0.35em', 'text-anchor': 'end', 'font-size': 10, fill: '#6d6b67' }, svg).textContent = F.pct(t); }
+    mk('text', { x: W - m.r, y: H - 4, 'text-anchor': 'end', 'font-size': 10, fill: '#6d6b67' }, svg).textContent = 'Further below 52-week high →';
+    mk('text', { x: m.l + 4, y: m.t - 6, 'font-size': 10, fill: '#6d6b67' }, svg).textContent = '↑ more upside to fair value';
+    d.slice().sort((a, b) => a.score - b.score).forEach((r) => {
+      const cx = x(-r.drawdown), cy = y(r.upside), rr = rad(r.score), [c] = signal(r.score);
+      const dot = mk('circle', { cx, cy, r: rr, fill: SIGCOL[c], 'fill-opacity': 0.35, stroke: SIGCOL[c] }, svg);
+      mk('text', { x: cx + rr + 3, y: cy, dy: '0.35em', 'font-size': 10, fill: '#0b0b0b' }, svg).textContent = r.symbol;
+      dot.addEventListener('mousemove', (ev) => showTip(ev, `${r.symbol} · ${signal(r.score)[1]}`, [['Off 52-week high', F.pctU(r.drawdown)], ['Upside to fair value', F.pct(r.upside)], ['Buy score', F.n(r.score)]]));
+      dot.addEventListener('mouseleave', hideTip);
+    });
+    host.replaceChildren(svg);
+  }
+
+  function drawSpark(host, r) {
+    if (!r) return;
+    const c = r.series, n = c.length;
+    const W = Math.max(320, host.clientWidth || 900), H = 170, m = { l: 50, r: 70, t: 10, b: 20 };
+    const smaSeries = (k) => c.map((_, i) => i + 1 < k ? null : c.slice(i + 1 - k, i + 1).reduce((a, b) => a + b, 0) / k);
+    const s50 = smaSeries(50), s200 = smaSeries(200);
+    const vals = c.concat(s50.filter(Boolean), s200.filter(Boolean), r.buyBelow && r.buyBelow > Math.min(...c) * 0.6 ? [r.buyBelow] : []);
+    const lo = Math.min(...vals) * 0.97, hi = Math.max(...vals) * 1.02;
+    const x = (i) => m.l + (n === 1 ? 0.5 : i / (n - 1)) * (W - m.l - m.r);
+    const y = (v) => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
+    const svg = mk('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%' });
+    for (let k = 0; k <= 3; k++) { const v = lo + (hi - lo) * k / 3;
+      mk('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: 'rgba(11,11,11,.08)', 'stroke-dasharray': '2 3' }, svg);
+      mk('text', { x: m.l - 6, y: y(v), dy: '0.35em', 'text-anchor': 'end', 'font-size': 10, fill: '#6d6b67' }, svg).textContent = F.usd(v); }
+    const path = (arr) => arr.map((v, i) => v == null ? null : `${x(i).toFixed(1)},${y(v).toFixed(1)}`).filter(Boolean).map((p, i) => (i ? 'L' : 'M') + p).join('');
+    mk('path', { d: path(c) + `L${x(n - 1)},${H - m.b}L${x(0)},${H - m.b}Z`, fill: 'rgba(24,79,149,.07)', stroke: 'none' }, svg);
+    mk('path', { d: path(s200), fill: 'none', stroke: '#c2702a', 'stroke-width': 1.2 }, svg);
+    mk('path', { d: path(s50), fill: 'none', stroke: 'rgba(11,11,11,.35)', 'stroke-width': 1, 'stroke-dasharray': '3 2' }, svg);
+    mk('path', { d: path(c), fill: 'none', stroke: '#184f95', 'stroke-width': 1.6 }, svg);
+    mk('circle', { cx: x(n - 1), cy: y(c[n - 1]), r: 3.5, fill: '#184f95' }, svg);
+    if (r.buyBelow && r.buyBelow >= lo && r.buyBelow <= hi) {
+      mk('line', { x1: m.l, x2: W - m.r, y1: y(r.buyBelow), y2: y(r.buyBelow), stroke: '#006300', 'stroke-width': 1, 'stroke-dasharray': '5 3' }, svg);
+      mk('text', { x: W - m.r + 4, y: y(r.buyBelow), dy: '0.35em', 'font-size': 10, fill: '#006300' }, svg).textContent = 'Buy ' + F.usd(r.buyBelow);
+    }
+    mk('text', { x: W - m.r + 4, y: y(c[n - 1]), dy: '0.35em', 'font-size': 10, fill: '#184f95' }, svg).textContent = F.usd(c[n - 1]);
+    const lg = [['#184f95', 'Price (1 year)'], ['rgba(11,11,11,.45)', '50-day'], ['#c2702a', '200-day'], ['#006300', 'Buy line']];
+    let lx = m.l; lg.forEach(([col, t]) => { mk('rect', { x: lx, y: H - 9, width: 10, height: 3, fill: col }, svg); const tx = mk('text', { x: lx + 14, y: H - 5, 'font-size': 10, fill: '#6d6b67' }, svg); tx.textContent = t; lx += 22 + t.length * 5.6; });
+    host.replaceChildren(svg);
+  }
+
+  /* ---------- tabs ---------- */
+  function show(page) {
+    if (!(page in PAGES) && page !== 'method') page = 'all';
+    if (page in PAGES) current = page;
+    document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.page === page)));
+    document.getElementById('page-list').hidden = page === 'method';
+    document.getElementById('page-method').hidden = page !== 'method';
+    if (page !== 'method') { st.open = null; renderList(); }
+    history.replaceState(null, '', '#' + page);
+  }
+  document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => show(b.dataset.page));
+
+  /* ---------- remembered signals ---------- */
+  function loadPrev() { try { prevSig = JSON.parse(localStorage.getItem('wbm-signals') || '{}'); } catch { prevSig = {}; } }
+  function savePrev(all) { try { const o = {}; all.forEach((r) => { if (r.score != null) o[r.symbol] = r.score; }); localStorage.setItem('wbm-signals', JSON.stringify(o)); } catch {} }
+
+  /* ---------- live quotes (Finnhub) ---------- */
+  // Finnhub's free tier allows 60 calls a minute (and 30 a second), so calls are paced: up to 20 a second
+  // and 55 in any 60 seconds. Your own watchlist is fetched first; the table updates as prices arrive.
+  const sent = [];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function slot() {
+    for (;;) {
+      const now = Date.now();
+      while (sent.length && now - sent[0] > 60000) sent.shift();
+      const lastSec = sent.filter((t) => now - t < 1000).length;
+      if (sent.length < 55 && lastSec < 20) { sent.push(now); return; }
+      await sleep(sent.length >= 55 ? sent[0] + 60050 - now : 1000);
+    }
+  }
+  async function quote(sym) {
+    await slot();
+    try { const x = await fetch(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(sym)}&token=${FINNHUB_KEY}`); return x.ok ? await x.json() : null; }
+    catch { return null; }
+  }
+  let busy = false, lastPaint = 0;
+  function paint(force) {
+    if (!force && Date.now() - lastPaint < 1500) return;
+    lastPaint = Date.now();
+    const n = fresh.size, dot = document.getElementById('qdot'), stat = document.getElementById('qstat');
+    dot.className = 'dot ' + (n === rows.length ? 'live' : n ? 'stale' : '');
+    stat.textContent = n
+      ? `Live prices for ${n} of ${rows.length} names${busy ? ' (loading the rest)' : ''} · ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+      : busy ? 'Loading live prices…' : 'Live quotes unavailable — showing the last close in the data file (marked *)';
+    const all = derive();
+    renderTake(all);
+    if (!document.getElementById('page-list').hidden) {
+      const ae = document.activeElement && document.activeElement.id === 'q';
+      const y = window.scrollY;
+      renderList();
+      window.scrollTo(0, y);
+      if (ae) { const q = document.getElementById('q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+    }
+    return all;
+  }
+  async function loadQuotes() {
+    if (busy) return null;
+    busy = true; fresh.clear(); paint(true);
+    const order = rows.slice().sort((a, b) => (a.source === 'watchlist' ? 0 : 1) - (b.source === 'watchlist' ? 0 : 1));
+    let pending = order;
+    for (let pass = 0; pass < 2 && pending.length; pass++) {
+      await Promise.all(pending.map(async (r) => { const q = await quote(r.symbol); if (q && q.c > 0) { live[r.symbol] = q; fresh.add(r.symbol); paint(); } }));
+      pending = pending.filter((r) => !fresh.has(r.symbol));
+    }
+    busy = false;
+    return paint(true);
+  }
+  const fresh = new Set();
+  document.getElementById('refresh').onclick = () => loadQuotes();
+
+  /* ---------- boot ---------- */
+  async function boot() {
+    try {
+      const d = await fetch('data/watchlist.json?v=' + Date.now()).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+      rows = d.rows; asof = d.asof;
+    } catch (e) {
+      document.getElementById('take').innerHTML = '<span class="err">Couldn’t load data/watchlist.json. Open this page from GitHub Pages or a local web server, not as a file.</span>';
+      return;
+    }
+    document.getElementById('fstat').textContent = `History and fundamentals as of ${asof}`;
+    loadPrev();
+    show((location.hash || '#all').slice(1));
+    const all = await loadQuotes();
+    if (all) savePrev(all);
+    setInterval(async () => { const a = await loadQuotes(); if (a) savePrev(a); }, 5 * 60 * 1000);
+    let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (!document.getElementById('page-list').hidden) renderList(); }, 150); });
+    window.addEventListener('hashchange', () => show((location.hash || '#all').slice(1)));
+  }
+  boot();
+})();
+</script>
+</body>
+</html>

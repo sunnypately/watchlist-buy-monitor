@@ -1,0 +1,23 @@
+name: Refresh watchlist data
+on:
+  schedule:
+    - cron: '30 12 * * 1-5'   # 7:30am ET, before the open
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python tools/build_data.py
+        env:
+          FINNHUB_KEY: ${{ secrets.FINNHUB_KEY }}
+      - run: |
+          git config user.name "watchlist-bot"
+          git config user.email "watchlist-bot@users.noreply.github.com"
+          git add data/watchlist.json
+          git diff --cached --quiet || git commit -m "Refresh watchlist data"
+          git push
